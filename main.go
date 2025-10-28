@@ -1,25 +1,61 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"os"
+	"strings"
+	"time"
 )
 
-//TIP To run your code, right-click the code and select <b>Run</b>. Alternatively, click
-// the <icon src="AllIcons.Actions.Execute"/> icon in the gutter and select the <b>Run</b> menu item from here.
-
-func main() {
-	//TIP Press <shortcut actionId="ShowIntentionActions"/> when your caret is at the underlined or highlighted text
-	// to see how GoLand suggests fixing it.
-	s := "gopher"
-	fmt.Println("Hello and welcome, %s!", s)
-
-	for i := 1; i <= 5; i++ {
-		//TIP You can try debugging your code. We have set one <icon src="AllIcons.Debugger.Db_set_breakpoint"/> breakpoint
-		// for you, but you can always add more by pressing <shortcut actionId="ToggleLineBreakpoint"/>. To start your debugging session,
-		// right-click your code in the editor and select the <b>Debug</b> option.
-		fmt.Println("i =", 100/i)
-	}
+type Task struct {
+	ID          int
+	Description string
+	Status      string
+	Created     time.Time
 }
 
-//TIP See GoLand help at <a href="https://www.jetbrains.com/help/go/">jetbrains.com/help/go/</a>.
-// Also, you can try interactive lessons for GoLand by selecting 'Help | Learn IDE Features' from the main menu.
+var tasks []Task
+
+func main() {
+	scanner := bufio.NewScanner(os.Stdin)
+
+	for {
+		fmt.Print("> ")
+		if !scanner.Scan() {
+			break
+		}
+
+		input := scanner.Text()
+		fields := strings.Fields(input)
+
+		if len(fields) == 0 {
+			continue
+		}
+
+		switch strings.ToLower(fields[0]) {
+		case "add":
+			desc := strings.Join(fields[1:], " ")
+			task := Task{
+				ID:          len(tasks) + 1,
+				Description: desc,
+				Status:      "todo",
+				Created:     time.Now(),
+			}
+			tasks = append(tasks, task)
+			fmt.Printf("Added task %v\n", task.Description)
+		case "list":
+			for _, task := range tasks {
+				fmt.Printf("ID%d, %s.\n %s — %s\n",
+					task.ID,
+					task.Status,
+					task.Description,
+					task.Created.Format("02.01.2006"),
+				)
+			}
+		default:
+			fmt.Println("Invalid command")
+
+		}
+	}
+}
