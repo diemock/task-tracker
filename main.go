@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"strings"
@@ -18,6 +17,42 @@ type Task struct {
 var tasks []Task
 
 func main() {
+	args := os.Args[1:]
+
+	if len(args) < 1 {
+		fmt.Println("No arguments detected")
+		return
+	}
+
+	switch strings.ToLower(args[0]) {
+	case "add":
+		desc := strings.Join(args[1:], " ")
+		task := Task{
+			ID:          len(tasks) + 1,
+			Description: desc,
+			Status:      "todo",
+			Created:     time.Now(),
+		}
+		tasks = append(tasks, task)
+		fmt.Printf("Added task: (ID:%d) %s [%s]\n", task.ID, task.Description, task.Status)
+	case "list":
+		for _, task := range tasks {
+			status := statusString(task.Status)
+			fmt.Printf("%s %d. %s — %s\n",
+				status,
+				task.ID,
+
+				task.Description,
+				task.Created.Format("02.01.2006"),
+			)
+		}
+	default:
+		fmt.Println("Invalid command")
+
+	}
+}
+
+/*func main() {
 	scanner := bufio.NewScanner(os.Stdin)
 
 	for {
@@ -43,12 +78,14 @@ func main() {
 				Created:     time.Now(),
 			}
 			tasks = append(tasks, task)
-			fmt.Printf("Added task %v\n", task.Description)
+			fmt.Printf("Added task: (ID:%d) %s [%s]\n", task.ID, task.Description, task.Status)
 		case "list":
 			for _, task := range tasks {
-				fmt.Printf("ID%d, %s.\n %s — %s\n",
+				status := statusString(task.Status)
+				fmt.Printf("%s %d. %s — %s\n",
+					status,
 					task.ID,
-					task.Status,
+
 					task.Description,
 					task.Created.Format("02.01.2006"),
 				)
@@ -57,5 +94,17 @@ func main() {
 			fmt.Println("Invalid command")
 
 		}
+	}
+}*/
+
+func statusString(status string) string {
+	switch status {
+	case "todo":
+		return "[ ]"
+	case "done":
+		return "[x]"
+	default:
+		return "[ ]"
+
 	}
 }
