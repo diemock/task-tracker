@@ -88,7 +88,7 @@ func statusString(status string) string {
 }
 
 func loadTasks() ([]Task, error) {
-	file, err := os.Open("tasks.json")
+	data, err := os.ReadFile("tasks.json")
 
 	if os.IsNotExist(err) {
 		return []Task{}, nil
@@ -97,27 +97,24 @@ func loadTasks() ([]Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
 
 	var tasks []Task
-	decoder := json.NewDecoder(file)
-	if err := decoder.Decode(&tasks); err != nil {
+
+	if len(data) == 0 {
+		return []Task{}, nil
+	}
+
+	if err := json.Unmarshal(data, &tasks); err != nil {
 		return nil, err
 	}
 	return tasks, nil
 }
 
 func saveTasks(tasks []Task) error {
-	var file, err = os.Create("tasks.json")
+	data, err := json.MarshalIndent(tasks, "", "  ")
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	err = encoder.Encode(tasks)
-	if err != nil {
-		return err
-	}
-	return nil
+
+	return os.WriteFile("tasks.json", data, 0644)
 }
