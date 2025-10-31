@@ -2,26 +2,145 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
 
 type Task struct {
-	ID          int       `json:"id"`
-	Description string    `json:"description"`
-	Status      string    `json:"status"`
-	Created     time.Time `json:"created"`
+	ID          int        `json:"id"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Created     time.Time  `json:"created"`
+	Due         *time.Time `json:"due"`
 }
-
-//var tasks []Task
 
 func main() {
 	args := os.Args[1:]
 
 	if len(args) < 1 {
 		fmt.Println("No arguments detected")
+		return
+	}
+
+	switch strings.ToLower(args[0]) {
+	case "add":
+		handleAdd(args[1:])
+	case "list":
+		handleList(args[1:])
+	case "done":
+		handleDone(args[1:])
+	case "update":
+		handleUpdate(args[1:])
+	case "delete":
+		handleDelete(args[1:])
+	default:
+		fmt.Println("Invalid command")
+	}
+}
+
+func handleAdd(args []string) {
+	if len(args) < 1 {
+		fmt.Println("Usage: add <TASK DESCRIPTION> [--due-date YYYY-MM-DD]")
+		return
+	}
+
+	var dueDateStr string
+	var descParts []string
+
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--due-date" && i+1 < len(args) {
+			dueDateStr = args[i+1]
+			i++ // пропустить значение
+		} else {
+			descParts = append(descParts, args[i])
+		}
+	}
+
+	if len(descParts) == 0 {
+		fmt.Println("No description provided")
+		return
+	}
+
+	desc := strings.Join(descParts, " ")
+
+	tasks, err := loadTasks()
+	if err != nil {
+		fmt.Println("Error loading tasks:", err)
+		return
+	}
+
+	var due *time.Time
+	if dueDateStr != "" {
+		d, err := time.Parse("2006-01-02", dueDateStr)
+		if err != nil {
+			fmt.Println("Invalid due date format. Use YYYY-MM-DD.")
+			return
+		}
+		due = &d
+	}
+
+	task := Task{
+		ID:          lastId(tasks) + 1,
+		Description: desc,
+		Status:      "todo",
+		Created:     time.Now(),
+		Due:         due,
+	}
+
+	tasks = append(tasks, task)
+	if err := saveTasks(tasks); err != nil {
+		fmt.Println("Error saving tasks:", err)
+		return
+	}
+
+	fmt.Printf("Added task: (ID:%d) %s [%s]\n", task.ID, task.Description, task.Status)
+}
+
+func handleList(args []string) {
+	tasks, err := loadTasks()
+	if err != nil {
+		err := fmt.Errorf("error loading tasks: %v", err)
+		fmt.Println(err)
+		return
+	}
+
+	fmt.Println(args)
+
+	fs := flag.NewFlagSet("list", flag.ExitOnError)
+	//showAll := fs.Bool("all", true, "Show all tasks")
+	statusFilter := fs.String("status", "", "Filter tasks by status")
+	_ = fs.Parse(args)
+
+	fmt.Println(*statusFilter)
+
+	for _, task := range tasks {
+		if *statusFilter != "" && !strings.EqualFold(*statusFilter, task.Status) {
+			continue
+		}
+
+		status := statusString(task.Status)
+		dateInfo := task.Created.Format("02.01.2006")
+		if task.Due != nil {
+			dateInfo += fmt.Sprintf(" → due %s", task.Due.Format("02.01.2006"))
+		}
+		fmt.Printf("%s %d. %s — %s\n",
+			status,
+			task.ID,
+
+			task.Description,
+			dateInfo,
+		)
+
+	}
+}
+
+func handleDone(args []string) {
+	if len(args) < 1 {
+		fmt.Println("Usage: done <TASK_ID>")
 		return
 	}
 
@@ -32,47 +151,64 @@ func main() {
 		return
 	}
 
-	switch strings.ToLower(args[0]) {
-	case "add":
-		if len(args) < 2 {
-			fmt.Println("Pls use: add <TASK DESCRIPTION>")
+	task, err := findTask(tasks, args[1])
+	if err != nil {
+		fmt.Printf("Error finding task: %v\n", err)
+	}
+	task.Status = "done"
+
+	if err := saveTask(task, tasks); err != nil {
+		fmt.Printf("Save after setting done error: %v\n", err)
+		return
+	}
+	fmt.Printf("Done task succes: (ID:%d) %s [%s]\n", task.ID, task.Description, task.Status)
+}
+
+func handleUpdate(args []string) {
+	if len(args) < 1 {
+		fmt.Println("Usage: done <TASK_ID>")
+		return
+	}
+
+	tasks, err := loadTasks()
+	if err != nil {
+		err := fmt.Errorf("error loading tasks: %v", err)
+		fmt.Println(err)
+		return
+	}
+
+	task, err := findTask(tasks, args[0])
+	if err != nil {
+		fmt.Printf("Error finding task: %v\n", err)
+	}
+	task.Description = strings.Join(args[1:], " ")
+	if err := saveTask(task, tasks); err != nil {
+		fmt.Printf("Save after setting desc: %v\n", err)
+		return
+	}
+	fmt.Printf("changing description: (ID:%d) %s [%s]\n", task.ID, task.Description, task.Status)
+}
+
+func handleDelete(args []string) {
+	tasks, err := loadTasks()
+	if err != nil {
+		err := fmt.Errorf("error loading tasks: %v", err)
+		fmt.Println(err)
+		return
+	}
+
+	for i, task := range tasks {
+		if strconv.Itoa(task.ID) == args[0] {
+			tasks = append(tasks[:i], tasks[i+1:]...)
+			if err := saveTasks(tasks); err != nil {
+				fmt.Printf("error after deleting task: %v\n", err)
+			}
+			fmt.Printf("deleteding succesfull: (ID:%d) %s\n", task.ID, task.Description)
 			return
 		}
-
-		desc := strings.Join(args[1:], " ")
-		task := Task{
-			ID:          len(tasks) + 1,
-			Description: desc,
-			Status:      "todo",
-			Created:     time.Now(),
-		}
-		tasks = append(tasks, task)
-		if err := saveTasks(tasks); err != nil {
-			fmt.Printf("Error saving tasks: %v\n", err)
-			return
-		}
-		fmt.Printf("Added task: (ID:%d) %s [%s]\n", task.ID, task.Description, task.Status)
-
-	case "list":
-		if len(args) < 1 {
-			fmt.Println("no tasks found")
-			return
-		}
-
-		for _, task := range tasks {
-			status := statusString(task.Status)
-			fmt.Printf("%s %d. %s — %s\n",
-				status,
-				task.ID,
-
-				task.Description,
-				task.Created.Format("02.01.2006"),
-			)
-		}
-	default:
-		fmt.Println("Invalid command")
 
 	}
+	fmt.Println("No task found")
 }
 
 func statusString(status string) string {
@@ -85,6 +221,22 @@ func statusString(status string) string {
 		return "[ ]"
 
 	}
+}
+
+func findTask(tasks []Task, id string) (Task, error) {
+	for _, task := range tasks {
+		if strconv.Itoa(task.ID) == id {
+			return task, nil
+		}
+	}
+	return Task{}, fmt.Errorf("task not found")
+}
+
+func lastId(tasks []Task) int {
+	if len(tasks) == 0 {
+		return 0
+	}
+	return tasks[len(tasks)-1].ID
 }
 
 func loadTasks() ([]Task, error) {
@@ -108,6 +260,17 @@ func loadTasks() ([]Task, error) {
 		return nil, err
 	}
 	return tasks, nil
+}
+
+func saveTask(updated Task, tasks []Task) error {
+	for i, task := range tasks {
+		if task.ID == updated.ID {
+			tasks[i].Status = updated.Status
+			tasks[i].Description = updated.Description
+			tasks[i].Due = updated.Due
+		}
+	}
+	return saveTasks(tasks)
 }
 
 func saveTasks(tasks []Task) error {
