@@ -8,7 +8,11 @@ import (
 	"strconv"
 )
 
-const fileName = "tasks.json"
+var storagePath = "tasks.json"
+
+func SetStoragePath(path string) {
+	storagePath = path
+}
 
 func FindTask(tasks []models.Task, id string) (models.Task, error) {
 	for _, task := range tasks {
@@ -26,8 +30,8 @@ func LastId(tasks []models.Task) int {
 	return tasks[len(tasks)-1].ID
 }
 
-func LoadTasks() ([]models.Task, error) {
-	data, err := os.ReadFile(fileName)
+func LoadTasksFromFile(path string) ([]models.Task, error) {
+	data, err := os.ReadFile(path)
 
 	if os.IsNotExist(err) {
 		return []models.Task{}, nil
@@ -48,6 +52,10 @@ func LoadTasks() ([]models.Task, error) {
 	return tasks, nil
 }
 
+func LoadTasks() ([]models.Task, error) {
+	return LoadTasksFromFile(storagePath)
+}
+
 func SaveTask(updated models.Task, tasks []models.Task) error {
 	for i, task := range tasks {
 		if task.ID == updated.ID {
@@ -60,10 +68,12 @@ func SaveTask(updated models.Task, tasks []models.Task) error {
 }
 
 func SaveTasks(tasks []models.Task) error {
+	return SaveTasksFromFile(tasks, storagePath)
+}
+func SaveTasksFromFile(tasks []models.Task, path string) error {
 	data, err := json.MarshalIndent(tasks, "", "  ")
 	if err != nil {
 		return err
 	}
-
-	return os.WriteFile(fileName, data, 0644)
+	return os.WriteFile(path, data, 0644)
 }
